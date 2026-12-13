@@ -1,0 +1,67 @@
+# Compile l'APK à chaque envoi de code sur GitHub (ou à la demande depuis l'onglet Actions).
+name: Construire l'APK
+
+on:
+  push:
+    branches: [ main ]
+    paths-ignore: [ "README.md" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # pour publier l'APK dans la Release « apk »
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+
+      - name: Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Préparer l'application web
+        run: |
+          npm ci
+          npm run www
+          npx cap sync android
+
+      - name: Récupérer la clé de signature (secrets)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/carnet.jks"
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/carnet.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Secret KEYSTORE_BASE64 absent : APK signé avec une clé temporaire (pas de mise à jour possible par-dessus)."
+          fi
+
+      - name: Compiler
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: cd android && chmod +x gradlew && ./gradlew assembleDebug --stacktrace
+
+      # L'APK est publié dans une Release GitHub (hors quota de stockage Actions), toujours à la même adresse.
+      - name: Publier l'APK (Release « apk »)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(grep -oP 'versionName "\K[^"]+' android/app/build.gradle)
+          cp android/app/build/outputs/apk/debug/app-debug.apk carnet-de-recettes.apk
+          git tag -f apk "$GITHUB_SHA" && git push -f origin refs/tags/apk
+          NOTES="Version $VERSION, compilée le $(TZ=Europe/Paris date '+%d/%m/%Y à %H:%M'). Télécharger carnet-de-recettes.apk ci-dessous et l'ouvrir sur le téléphone."
+          if gh release view apk >/dev/null 2>&1; then
+            gh release edit apk --title "Mon carnet $VERSION" --notes "$NOTES" --latest
+          else
+            gh release create apk --title "Mon carnet $VERSION" --notes "$NOTES" --latest
+          fi
+          gh release upload apk carnet-de-recettes.apk --clobber

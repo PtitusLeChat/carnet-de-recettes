@@ -1,0 +1,22 @@
+
+header{padding-top:calc(8px + var(--safe-area-inset-top,env(safe-area-inset-top,0px)));flex-wrap:wrap}
+header h1{flex:1}
+#new,#imp,#bdir,#bfiles,#auto,#badd,#menu,#sort,#f,#back{display:none!important}
+#q{flex-basis:100%;border-radius:24px;padding:11px 18px}
+#chips{display:flex;gap:8px;overflow-x:auto;width:100%}
+#chips button{white-space:nowrap;border-radius:10px}
+body{padding-bottom:var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))}
+main{display:block;height:auto}nav{border:0;padding-bottom:90px}
+article{display:none;padding:16px 16px 90px}
+body.open article{display:block}body.open nav,body.open #fab,body.open #q,body.open #chips{display:none}
+body.open #retour{display:inline-block}#retour{display:none}
+#fab{position:fixed;right:16px;bottom:calc(16px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)));height:56px;padding:0 22px;border-radius:18px;z-index:3;box-shadow:0 4px 12px #0004}
+button,input:not([type=checkbox]),select{min-height:44px}
+input[type=checkbox]{width:20px;height:20px;flex:none}
+ul.ing li{margin:8px 0}
+.choix{display:block;width:100%;text-align:left;border-radius:16px;padding:16px;margin:10px 0}
+.choix b{display:block}.choix span{color:var(--m);font-size:14px}
+#status{white-space:pre-line}
+@media(prefers-color-scheme:dark){:root{--bg:#1b1714;--c:#26201c;--t:#f1e9e2;--m:#b3a69c;--a:#e08b6b;--l:#3d342e}
+ button.p{color:#1b1714}nav a.on{background:#3a2a22}}
+@media print{#fab,header{display:none!important}article{display:block;padding:0}}

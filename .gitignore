@@ -1,0 +1,9 @@
+node_modules/
+www/
+# Ne jamais envoyer la clé de signature sur GitHub
+*.jks
+*.keystore
+KEYSTORE_*.txt
+# Ni les recettes ou sauvegardes personnelles
+mes-recettes*.json
+carnet-de-recettes*.json

@@ -1,0 +1,8 @@
+{
+  "name": "carnet-de-recettes",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": { "www": "node outils/build-www.js" },
+  "dependencies": { "@capacitor/android": "9.2.0", "@capacitor/core": "9.2.0" },
+  "devDependencies": { "@capacitor/cli": "9.2.0" }
+}

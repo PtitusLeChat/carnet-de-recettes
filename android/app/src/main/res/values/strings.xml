@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Mon carnet</string>
+    <string name="title_activity_main">Mon carnet</string>
+    <string name="package_name">fr.carnetrecettes.app</string>
+    <string name="custom_url_scheme">fr.carnetrecettes.app</string>
+</resources>
