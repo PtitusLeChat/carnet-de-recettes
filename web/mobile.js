@@ -145,7 +145,7 @@ function parSections(corps, titrePage) {
     if (!cur || !etat) continue;
     for (const l of lines(t)) {
       if (etat === 'i') cur.ing.push(l.replace(/^[•▢□*·-]\s*/, ''));
-      else cur.steps.push(l.replace(/^(\d+\s*[.)]|[ée]tape \d+\s*:?)\s*/i, ''));
+      else if (!/\b(FAQ|abonne[zr]?|newsletter|commentaires?|partagez|pinterest|instagram|facebook)\b/i.test(l)) cur.steps.push(l.replace(/^(\d+\s*[.)]|[ée]tape \d+\s*:?)\s*/i, ''));
     }
   }
   return sortie.filter(r => r.ing.filter(x => x[0] !== '#').length > 1 && r.steps.length)
@@ -167,16 +167,33 @@ function recetteDeLaPage(html, adresse) {
   return split(corps.textContent);
 }
 
-async function imageDe(html) {
-  const u = new DOMParser().parseFromString(html, 'text/html').querySelector('meta[property="og:image"]')?.content;
-  if (!u) return null;
-  try {
-    const { base64 } = await natif('fetch', { url: u, binary: true });
-    const b = await (await fetch('data:image/jpeg;base64,' + base64)).blob();
-    const n = 'photo-' + Date.now() + '.jpg';
-    await putPhoto(n, await shrink(b));
-    return n;
-  } catch (e) { return null; }
+// Cherche la photo de la recette : d'abord la page du site, puis l'épingle Pinterest.
+async function imageDe(pages) {
+  for (const [html, base] of pages) {
+    if (!html) continue;
+    const d = new DOMParser().parseFromString(html, 'text/html');
+    const adresses = [d.querySelector('meta[property="og:image"]')?.content, d.querySelector('meta[name="twitter:image"]')?.content,
+      d.querySelector('link[rel="image_src"]')?.href,
+      ...[...d.querySelectorAll('article img, .entry-content img')].map(i => i.getAttribute('data-src') || i.getAttribute('data-lazy-src') || i.getAttribute('src'))]
+      .filter(x => x && !/^data:|\.svg(\?|$)|avatar|logo|gravatar/i.test(x)).slice(0, 6);
+    for (const a of adresses) {
+      try {
+        const u = new URL(a, base).href;
+        const { base64 } = await natif('fetch', { url: u, binary: true });
+        const b = await (await fetch('data:image/jpeg;base64,' + base64)).blob();
+        if (b.size < 8000) continue;
+        const n = 'photo-' + Date.now() + '.jpg';
+        await putPhoto(n, await shrink(b));
+        return n;
+      } catch (e) { }
+    }
+  }
+  return null;
+}
+
+function apercu(n) {
+  status(n ? 'Photo trouvée et ajoutée à la fiche.' : 'Aucune photo trouvée sur cette page : vous pourrez en ajouter une après l’enregistrement.');
+  if (n) $('#view h2').after(el('img', { src: url({ pics: [n] }), className: 'photo' }));
 }
 
 async function recu(texte) {
@@ -194,12 +211,13 @@ async function recu(texte) {
       if (origine) { try { page = await lirePageWeb(origine); adresse = page.url; } catch (e) { adresse = origine; page = { body: '' }; } }
     }
     const liste = recetteDeLaPage(page.body, adresse);
-    const image = await imageDe(pageEpingle || page.body);
+    status('Recherche de la photo…');
+    const image = await imageDe([[page.body, adresse], [pageEpingle, lien]]);
     const extra = { sourceUrl: adresse, sourceName: hote(adresse), ...(image ? { pics: [image], alt: [image], manual: true } : {}) };
     status('');
-    if (liste.length === 1) return edit(null, { ...liste[0], ...extra });
+    if (liste.length === 1) { edit(null, { ...liste[0], ...extra }); return apercu(image); }
     if (liste.length > 1) return ecran(liste.length + ' recettes trouvées', ...liste.map(r => choix(r.title, 'Toucher pour vérifier', () => edit(null, { ...r, ...extra }))));
-    edit(null, { title: '', ...extra });
+    edit(null, { title: '', ...extra }); apercu(image);
     status('Recette non lue sur cette page. L’image et le lien sont gardés : complétez la fiche.');
   } catch (e) { status('Page inaccessible : ' + e.message + '\nVérifiez la connexion internet.'); }
 }
