@@ -120,13 +120,49 @@ function lienOrigine(html) {
   return trouves.find(u => u && /^https?:/.test(u) && !PINTEREST.test(hote(u)) && !/pinimg\./.test(u));
 }
 
+// Lit une page de blog par ses titres : Ingrédients, puis Préparation ; ignore l'histoire, la FAQ, les commentaires.
+function parSections(corps, titrePage) {
+  const niv = e => /^H\d$/.test(e.tagName) ? +e.tagName[1] : 0;
+  const blocs = [...corps.querySelectorAll('h1,h2,h3,h4,h5,h6,p,li,dt,dd')].filter(e => !e.querySelector('h1,h2,h3,h4,h5,h6,p,li'));
+  const ING = /^(les )?ingr[ée]dients?\b/i, STEP = /^(la |les )?(pr[ée]paration|[ée]tapes?|instructions|r[ée]alisation|m[ée]thode|proc[ée]dure)\b/i;
+  const sortie = []; let cur = null, etat = '', nivIng = 0, nivEtape = 0, dernier = '';
+  for (const e of blocs) {
+    const t = clean(e.innerHTML); if (!t) continue;
+    const un = lines(t)[0];
+    let lv = niv(e);
+    if (!lv && e.tagName === 'P' && e.children.length === 1 && /^(STRONG|B)$/.test(e.firstElementChild.tagName) && lines(t).length === 1 && un.length < 80 && !/[.!?]$/.test(un)) lv = 7;
+    if (lv) {
+      const hd = un.replace(/[\s:]+$/, '');
+      if (ING.test(hd) && hd.length < 60) { cur = { title: sortie.length ? dernier : titrePage, ing: [], steps: [] }; sortie.push(cur); etat = 'i'; nivIng = lv; continue; }
+      if (cur && STEP.test(hd) && hd.length < 90) { etat = 's'; nivEtape = lv; continue; }
+      if (cur && etat) {
+        const ref = etat === 'i' ? nivIng : nivEtape;
+        if (lv < 7 && lv <= ref) { etat = ''; dernier = hd; continue; }
+        (etat === 'i' ? cur.ing : cur.steps).push('# ' + hd); continue;
+      }
+      dernier = hd; continue;
+    }
+    if (!cur || !etat) continue;
+    for (const l of lines(t)) {
+      if (etat === 'i') cur.ing.push(l.replace(/^[•▢□*·-]\s*/, ''));
+      else cur.steps.push(l.replace(/^(\d+\s*[.)]|[ée]tape \d+\s*:?)\s*/i, ''));
+    }
+  }
+  return sortie.filter(r => r.ing.filter(x => x[0] !== '#').length > 1 && r.steps.length)
+    .map(r => ({ title: (r.title || 'Recette').slice(0, 120), ing: r.ing.join('\n'), steps: r.steps.join('\n') }));
+}
+
 function recetteDeLaPage(html, adresse) {
   const d = new DOMParser().parseFromString(html, 'text/html');
   for (const s of d.querySelectorAll('script[type="application/ld+json"]')) {
     try { const r = fromLd(JSON.parse(s.textContent), adresse); if (r) return [r]; } catch (e) { }
   }
-  d.querySelectorAll('script,style,nav,header,footer,aside,form').forEach(x => x.remove());
+  const titrePage = clean(d.querySelector('meta[property="og:title"]')?.content || d.querySelector('h1')?.textContent || '')
+    .replace(/\s+[-|–—]\s+[^-|–—]{2,40}$/, '');
+  d.querySelectorAll('script,style,nav,header,footer,aside,form,#comments,.comments,.comment-list,.sharedaddy,.related,.yarpp-related,[class*="comment"],[class*="related"],[class*="share"]').forEach(x => x.remove());
   const corps = d.querySelector('.entry-content') || d.querySelector('article') || d.querySelector('main') || d.body;
+  const parTitres = parSections(corps, titrePage);
+  if (parTitres.length) return parTitres;
   corps.querySelectorAll('p,li,h1,h2,h3,h4,br,div,tr').forEach(x => x.append('\n'));
   return split(corps.textContent);
 }
